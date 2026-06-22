@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IA Nativa HTML5</title>
+    <style>
+        :root {
+            --bg: #0b0c10;
+            --surface: #1f2833;
+            --primary: #45f3ff;
+            --text: #ffffff;
+            --muted: #c5c6c7;
+        }
+
+        * { 
+            box-sizing: border-box; 
+            margin: 0; 
+            padding: 0; 
+            font-family: system-ui, -apple-system, sans-serif; 
+        }
+        
+        html, body {
+            background-color: var(--bg);
+            color: var(--text);
+            height: 100%;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+
+        .phone-screen {
+            width: 100%;
+            max-width: 450px;
+            background: #12131c;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            position: relative;
+        }
+
+        header {
+            padding: 20px;
+            text-align: center;
+            background: #1a1b26;
+            border-bottom: 2px solid #242635;
+        }
+
+        .status {
+            font-size: 0.8rem;
+            color: var(--primary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 5px;
+            font-weight: bold;
+        }
+
+        .chat-area {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .msg {
+            padding: 12px 16px;
+            border-radius: 16px;
+            max-width: 85%;
+            font-size: 0.95rem;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+
+        .msg.user {
+            background: #304ffe;
+            align-self: flex-end;
+            color: white;
+        }
+
+        .msg.ai {
+            background: #242635;
+            align-self: flex-start;
+            border: 1px solid #2d3047;
+        }
+
+        .controls {
+            padding: 20px;
+            background: #1a1b26;
+            border-top: 2px solid #242635;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .voice-trigger {
+            width: 65px;
+            height: 65px;
+            border-radius: 50%;
+            background: #242635;
+            border: 2px solid #3d415e;
+            color: white;
+            font-size: 1.5rem;
+            cursor: pointer;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+
+        .voice-trigger.active {
+            border-color: var(--primary);
+            box-shadow: 0 0 15px rgba(69, 243, 255, 0.4);
+            background: rgba(69, 243, 255, 0.1);
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            background: #242635;
+            border: 1px solid #3d415e;
+            padding: 12px;
+            border-radius: 25px;
+            color: white;
+            outline: none;
+        }
+
+        button.send {
+            background: var(--primary);
+            color: #000;
+            border: none;
+            padding: 0 20px;
+            border-radius: 25px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="phone-screen">
+        <header>
+            <h2>Nexus Voice OS</h2>
+            <div class="status" id="sysStatus">Sistema Online</div>
+        </header>
+
+        <div class="chat-area" id="chat">
+            <div class="msg ai">Interface carregada com sucesso! Digite um comando ou ative o microfone.</div>
+        </div>
+
+        <div class="controls">
+            <button class="voice-trigger" id="micBtn" onclick="toggleVoice()">🎙️</button>
+
+            <div class="input-group">
+                <input type="text" id="textIn" placeholder="Comando (Ex: whatsapp Olá tudo bem)">
+                <button class="send" onclick="handleTextSubmit()">Ir</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let recognition;
+        let isListening = false;
+
+        // Bloco seguro para evitar que o app trave se não tiver permissão de voz
+        try {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (SpeechRecognition) {
+                recognition = new SpeechRecognition();
+                recognition.continuous = true;
+                recognition.interimResults = false;
+                recognition.lang = 'pt-BR';
+
+                recognition.onresult = (event) => {
+                    const text = event.results[event.results.length - 1][0].transcript.trim();
+                    executeCommand(text);
+                };
+
+                recognition.onend = () => {
+                    if (isListening) recognition.start();
+                };
+            }
+        } catch(e) {
+            console.log("Recursos de voz restritos neste visualizador.");
+        }
+
+        function toggleVoice() {
+            const btn = document.getElementById('micBtn');
+            const status = document.getElementById('sysStatus');
+
+            if (!recognition) {
+                addMessage("⚠️ Recursos de voz bloqueados pelo visualizador. Use o campo de texto abaixo para testar os comandos!", "ai");
+                return;
+            }
+            
+            isListening = !isListening;
+
+            if (isListening) {
+                btn.classList.add('active');
+                status.innerText = "Ouvindo...";
+                try { recognition.start(); } catch(e) {}
+            } else {
+                btn.classList.remove('active');
+                status.innerText = "Sistema Online";
+                try { recognition.stop(); } catch(e) {}
+            }
+        }
+
+        function handleTextSubmit() {
+            const input = document.getElementById('textIn');
+            if(input.value.trim()) {
+                executeCommand(input.value);
+                input.value = '';
+            }
+        }
+
+        function executeCommand(text) {
+            addMessage(text, 'user');
+            const command = text.toLowerCase();
+
+            if (command.includes('whatsapp') || command.includes('mensagem')) {
+                addMessage("🤖 Redirecionando para o WhatsApp nativo...", 'ai');
+                const msgText = text.replace(/whatsapp|mensagem/gi, '').trim();
+                setTimeout(() => {
+                    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msgText || "Olá!")}`, '_blank');
+                }, 800);
+                return;
+            }
+
+            if (command.includes('busque') || command.includes('pesquise')) {
+                const query = command.replace(/busque|pesquise/gi, '').trim();
+                addMessage(`🤖 Abrindo busca na web para: ${query}`, 'ai');
+                setTimeout(() => {
+                    window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, '_blank');
+                }, 800);
+                return;
+            }
+
+            addMessage("🤖 Comando processado na interface.", 'ai');
+        }
+
+        function addMessage(text, sender) {
+            const chat = document.getElementById('chat');
+            const div = document.createElement('div');
+            div.className = `msg ${sender}`;
+            div.innerText = text;
+            chat.appendChild(div);
+            chat.scrollTop = chat.scrollHeight;
+        }
+    </script>
+</body>
+</html>
